@@ -71,8 +71,13 @@ import {
   buildEqualsLocationFilter,
   buildNearLocationFilterFromCoords,
   buildNearLocationFilterFromPrevious,
+  buildLocationTypeFilters,
+  deselectLocationTypeFilters,
   deselectOpenNowFilters,
+  getSelectedLocationTypes,
   HOURS_FIELD,
+  LOCATION_TYPE_FIELD,
+  LOCATION_TYPE_OPTIONS,
   updateRadiusInNearFiltersOnLocationField,
 } from "./Filters.tsx";
 import {
@@ -171,6 +176,7 @@ const LocatorInternal = ({
   filters: {
     openNowButton,
     showDistanceOptions,
+    locationTypeFilter,
     accentColor,
     facetFields,
     keywordsDisplayName,
@@ -319,6 +325,26 @@ const LocatorInternal = ({
   const searchActions = useSearchActions();
   const searchFilters = useSearchState((state) => state.filters);
 
+  // The selection lives in Search state so it follows the filters (chips, Clear All, searches).
+  const selectedLocationTypes = React.useMemo(
+    () =>
+      locationTypeFilter ? getSelectedLocationTypes(searchFilters.static) : [],
+    [locationTypeFilter, searchFilters.static]
+  );
+  // Location searches replace the static filters, so the Location Type filters are re-sent
+  // with them, like the Open Now filter.
+  const locationTypeFilters: SelectableStaticFilter[] = React.useMemo(
+    () =>
+      locationTypeFilter
+        ? buildLocationTypeFilters(selectedLocationTypes, (option) =>
+            t(option.labelKey, option.defaultLabel)
+          )
+        : [],
+    [locationTypeFilter, selectedLocationTypes, t]
+  );
+  const locationTypeFiltersRef = React.useRef(locationTypeFilters);
+  locationTypeFiltersRef.current = locationTypeFilters;
+
   const preserveMapView = React.useRef(false);
 
   const handleSearchAreaClick = (preserveView = false): void => {
@@ -343,7 +369,11 @@ const LocatorInternal = ({
       baseFilterRadius.current = mapRadius;
       setSelectedDistanceOption(null);
       setSelectedDistanceMeters(null);
-      searchActions.setStaticFilters([locationFilter, openNowFilter]);
+      searchActions.setStaticFilters([
+        locationFilter,
+        openNowFilter,
+        ...locationTypeFilters,
+      ]);
       preserveMapView.current = preserveView;
       searchActions.executeVerticalQuery();
       setSearchState("loading");
@@ -454,7 +484,11 @@ const LocatorInternal = ({
     }
 
     searchActions.setOffset(0);
-    searchActions.setStaticFilters([locationFilter, openNowFilter]);
+    searchActions.setStaticFilters([
+      locationFilter,
+      openNowFilter,
+      ...locationTypeFilters,
+    ]);
     preserveMapView.current = false;
     searchActions.executeVerticalQuery();
     setSearchState("loading");
@@ -733,7 +767,11 @@ const LocatorInternal = ({
         searchActions.setStaticFilters(
           urlNavigationVersion === 0
             ? [initialLocationFilter]
-            : [initialLocationFilter, openNowFilter]
+            : [
+                initialLocationFilter,
+                openNowFilter,
+                ...locationTypeFiltersRef.current,
+              ]
         );
         preserveMapView.current = false;
         searchActions.executeVerticalQuery();
@@ -939,6 +977,26 @@ const LocatorInternal = ({
     executeSearch(searchActions);
   };
 
+  const handleLocationTypeClick = (value: string, selected: boolean) => {
+    if (selectedLocationTypes.includes(value) === selected) {
+      return;
+    }
+    const option = LOCATION_TYPE_OPTIONS.find((item) => item.value === value);
+    searchActions.setFilterOption({
+      filter: {
+        kind: "fieldValue",
+        fieldId: LOCATION_TYPE_FIELD,
+        matcher: Matcher.Equals,
+        value,
+      },
+      selected,
+      displayName: option ? t(option.labelKey, option.defaultLabel) : value,
+    });
+    searchActions.setOffset(0);
+    preserveMapView.current = false;
+    executeSearch(searchActions);
+  };
+
   const currentOffset = useSearchState((state) => state.vertical.offset);
   const previousOffset = React.useRef<number | undefined>(undefined);
   const prevIsMobile = React.useRef(isMobile);
@@ -1046,7 +1104,9 @@ const LocatorInternal = ({
       existingFilters,
       baseFilterRadius.current ?? defaultRadiusMeters
     );
-    const updatedFilters = deselectOpenNowFilters(partiallyUpdatedFilters);
+    const updatedFilters = deselectLocationTypeFilters(
+      deselectOpenNowFilters(partiallyUpdatedFilters)
+    );
 
     // Both open now and distance filters must be updated in the same setStaticFilters call to
     // avoid problems due to the asynchronous nature of state updates.
@@ -1083,7 +1143,10 @@ const LocatorInternal = ({
       ) ?? []
     ).length > 0;
   const hasFilterModalToggle =
-    openNowButton || showDistanceOptions || hasFacetOptions;
+    openNowButton ||
+    showDistanceOptions ||
+    !!locationTypeFilter ||
+    hasFacetOptions;
   const filterAccentColorCssVariable =
     getThemeColorCssValue(accentColor?.selectedColor) ??
     "var(--colors-palette-primary-dark)";
@@ -1269,6 +1332,9 @@ const LocatorInternal = ({
               showOpenNowOption={openNowButton}
               isOpenNowSelected={isOpenNowSelected}
               handleOpenNowClick={handleOpenNowClick}
+              showLocationTypeOption={!!locationTypeFilter}
+              selectedLocationTypes={selectedLocationTypes}
+              handleLocationTypeClick={handleLocationTypeClick}
               showDistanceOptions={showDistanceOptions}
               selectedDistanceOption={selectedDistanceOption}
               distanceUnit={distanceUnit}

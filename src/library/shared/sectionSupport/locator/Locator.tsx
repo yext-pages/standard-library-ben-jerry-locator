@@ -10,6 +10,7 @@ import {
 } from "@yext/visual-editor/section-library-support";
 import {
   DEFAULT_ENTITY_TYPE,
+  useTemplateMetadata,
   getEntityTypeLabel,
   getPreferredDistanceUnit,
   getLocatorEntityTypeSourceMap,
@@ -283,6 +284,11 @@ export interface LocatorProps {
      * @defaultValue false
      */
     showDistanceOptions: boolean;
+    /**
+     * If 'true', displays a Location Type filter (checkboxes for each `c_locationType` option).
+     * @defaultValue false
+     */
+    locationTypeFilter?: boolean;
     /** Accent color for filter button and icons. */
     accentColor?: ThemeColor;
     /** Which fields are facetable in the search experience. */
@@ -464,6 +470,18 @@ const locatorFields: YextFields<LocatorProps> = {
           { label: msg("fields.options.no", "No"), value: false },
         ],
       },
+      locationTypeFilter: {
+        generation: { required: false },
+        label: msg(
+          "fields.options.includeLocationTypeFilter",
+          "Include Location Type Filter"
+        ),
+        type: "radio",
+        options: [
+          { label: msg("fields.options.yes", "Yes"), value: true },
+          { label: msg("fields.options.no", "No"), value: false },
+        ],
+      },
       accentColor: {
         type: "basicSelector",
         label: msg("fields.accentColor", "Accent Color"),
@@ -478,7 +496,13 @@ const locatorFields: YextFields<LocatorProps> = {
             const entityTypeSourceMap = getLocatorEntityTypeSourceMap();
             const entityTypes =
               Object.keys(entityTypeSourceMap).filter(isLocatorEntityType);
-            return getFacetFieldOptions(entityTypes);
+            // TODO: this hook is called from an options callback like the result card field
+            // selectors; refactor both when options can access the template metadata directly.
+            const templateMetadata = useTemplateMetadata();
+            return getFacetFieldOptions(
+              entityTypes,
+              templateMetadata?.locatorDisplayFields
+            );
           },
           placeholderOptionLabel: msg(
             "fields.options.selectAField",

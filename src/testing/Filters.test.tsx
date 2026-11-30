@@ -2,7 +2,14 @@ import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { describe, expect, it, vi } from "vitest";
-import { FilterModal } from "../library/shared/sectionSupport/locator/Filters.tsx";
+import {
+  buildLocationTypeFilters,
+  deselectLocationTypeFilters,
+  FilterModal,
+  getCustomFacetFieldOptions,
+  getFacetFieldOptions,
+  getSelectedLocationTypes,
+} from "../library/shared/sectionSupport/locator/Filters.tsx";
 import { KILOMETER } from "../library/shared/sectionSupport/locator/distanceUnits.ts";
 import { VisualEditorProvider } from "./TestVisualEditorProvider.tsx";
 
@@ -174,5 +181,204 @@ describe("FilterModal", () => {
     await waitFor(() => expect(reopenedCloseButton).toHaveFocus());
     fireEvent.click(reopenedCloseButton);
     await waitFor(() => expect(filterButton).toHaveFocus());
+  });
+});
+
+describe("Location Type filter", () => {
+  const renderLocationTypeModal = (
+    props: Partial<React.ComponentProps<typeof FilterModal>> = {}
+  ) =>
+    render(
+      <VisualEditorProvider templateProps={{ document: { locale: "en" } }}>
+        <Dialog.Root defaultOpen modal>
+          <FilterModal
+            showOpenNowOption={false}
+            isOpenNowSelected={false}
+            showDistanceOptions={false}
+            selectedDistanceOption={null}
+            distanceUnit={KILOMETER}
+            handleOpenNowClick={vi.fn()}
+            handleDistanceClick={vi.fn()}
+            handleClearFiltersClick={vi.fn()}
+            accentColorCssValue="#000"
+            {...props}
+          />
+        </Dialog.Root>
+      </VisualEditorProvider>
+    );
+
+  it("does not render the group when the setting is off", () => {
+    renderLocationTypeModal({ handleLocationTypeClick: vi.fn() });
+    expect(screen.queryByText("Location Type")).toBeNull();
+    expect(screen.queryByLabelText("Scoop Shop")).toBeNull();
+  });
+
+  it("renders a checkbox per option and reflects the selected values", () => {
+    renderLocationTypeModal({
+      showLocationTypeOption: true,
+      selectedLocationTypes: ["Cinema"],
+      handleLocationTypeClick: vi.fn(),
+    });
+    expect(screen.getByText("Location Type")).toBeTruthy();
+    const isChecked = (name: string) =>
+      (screen.getByLabelText(name) as HTMLInputElement).checked;
+    expect(isChecked("Scoop Shop")).toBe(false);
+    expect(isChecked("Catering Hub")).toBe(false);
+    expect(isChecked("Cinema")).toBe(true);
+  });
+
+  it("reports the option value and the new checked state on change", () => {
+    const handleLocationTypeClick = vi.fn();
+    renderLocationTypeModal({
+      showLocationTypeOption: true,
+      selectedLocationTypes: ["Cinema"],
+      handleLocationTypeClick,
+    });
+    fireEvent.click(screen.getByLabelText("Scoop Shop"));
+    expect(handleLocationTypeClick).toHaveBeenLastCalledWith(
+      "Scoop Shop",
+      true
+    );
+    fireEvent.click(screen.getByLabelText("Cinema"));
+    expect(handleLocationTypeClick).toHaveBeenLastCalledWith("Cinema", false);
+  });
+});
+
+describe("Location Type static filters", () => {
+  const label = (option: { defaultLabel: string }) => option.defaultLabel;
+
+  it("builds an equals filter per option and marks only the selected ones", () => {
+    const filters = buildLocationTypeFilters(["Catering Hub"], label);
+    expect(filters).toEqual([
+      {
+        filter: {
+          kind: "fieldValue",
+          fieldId: "c_locationType",
+          matcher: "$eq",
+          value: "Scoop Shop",
+        },
+        selected: false,
+        displayName: "Scoop Shop",
+      },
+      {
+        filter: {
+          kind: "fieldValue",
+          fieldId: "c_locationType",
+          matcher: "$eq",
+          value: "Catering Hub",
+        },
+        selected: true,
+        displayName: "Catering Hub",
+      },
+      {
+        filter: {
+          kind: "fieldValue",
+          fieldId: "c_locationType",
+          matcher: "$eq",
+          value: "Cinema",
+        },
+        selected: false,
+        displayName: "Cinema",
+      },
+    ]);
+  });
+
+  it("reads the selected values back from the filters and ignores other filters", () => {
+    const filters = [
+      ...buildLocationTypeFilters(["Scoop Shop", "Cinema"], label),
+      {
+        filter: {
+          kind: "fieldValue" as const,
+          fieldId: "services",
+          matcher: "$eq" as never,
+          value: "Scoop Shop",
+        },
+        selected: true,
+      },
+    ];
+    expect(getSelectedLocationTypes(filters)).toEqual(["Scoop Shop", "Cinema"]);
+    expect(getSelectedLocationTypes(undefined)).toEqual([]);
+  });
+
+  it("deselects only the location type filters", () => {
+    const other = {
+      filter: {
+        kind: "fieldValue" as const,
+        fieldId: "services",
+        matcher: "$eq" as never,
+        value: "x",
+      },
+      selected: true,
+    };
+    const result = deselectLocationTypeFilters([
+      ...buildLocationTypeFilters(["Scoop Shop"], label),
+      other,
+    ]);
+    expect(getSelectedLocationTypes(result)).toEqual([]);
+    expect(result.at(-1)).toBe(other);
+  });
+});
+
+describe("Dynamic filter field options", () => {
+  const displayFields = {
+    name: {
+      field_id: "name",
+      field_name: "Name",
+      field_type: {},
+      field_type_id: "type.string",
+    },
+    c_locationType: {
+      field_id: "c_locationType",
+      field_name: "Location Type",
+      field_type: {},
+      field_type_id: "type.option",
+    },
+    c_hasCake: {
+      field_id: "c_hasCake",
+      field_name: "Sells Ice Cream Cakes",
+      field_type: {},
+      field_type_id: "type.boolean",
+    },
+    c_locatorCTA1: {
+      field_id: "c_locatorCTA1",
+      field_name: "Locator CTA 1",
+      field_type: {},
+      field_type_id: "type.cta",
+    },
+    "c_locatorCTA1.label": {
+      field_id: "c_locatorCTA1.label",
+      field_name: "Label",
+      field_type: {},
+      field_type_id: "type.string",
+    },
+  };
+
+  it("only offers facetable custom fields, labelled with their display name", () => {
+    expect(getCustomFacetFieldOptions(displayFields)).toEqual([
+      { label: "Location Type", value: "c_locationType" },
+      { label: "Sells Ice Cream Cakes", value: "c_hasCake" },
+    ]);
+    expect(getCustomFacetFieldOptions(undefined)).toEqual([]);
+  });
+
+  it("keeps the built-in options and adds custom fields without duplicates", () => {
+    const builtIn = getFacetFieldOptions(["location"]);
+    const options = getFacetFieldOptions(["location"], {
+      ...displayFields,
+      c_locationType: displayFields.c_locationType,
+    });
+    expect(options.length).toBe(builtIn.length + 2);
+    const values = options.map((option) => option.value);
+    expect(builtIn.every((option) => values.includes(option.value))).toBe(true);
+    expect(values).toContain("c_locationType");
+    expect(values).toContain("c_hasCake");
+    expect(values).not.toContain("name");
+    expect(new Set(values).size).toBe(values.length);
+  });
+
+  it("returns only the built-in options when there are no display fields", () => {
+    expect(getFacetFieldOptions(["location"], undefined)).toEqual(
+      getFacetFieldOptions(["location"])
+    );
   });
 });

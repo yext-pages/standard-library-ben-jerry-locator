@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
   cameraPolicy: undefined as React.MutableRefObject<boolean> | undefined,
   onSelect: undefined as ((params: OnSelectParams) => void) | undefined,
   onOpenNow: undefined as ((selected: boolean) => void) | undefined,
+  onLocationType: undefined as
+    ((value: string, selected: boolean) => void) | undefined,
   onCurrentLocation: undefined as
     ((position: GeolocationPosition) => void) | undefined,
   actions: {
@@ -115,10 +117,13 @@ vi.mock("./Filters.tsx", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./Filters.tsx")>()),
   FilterModal: ({
     handleOpenNowClick,
+    handleLocationTypeClick,
   }: {
     handleOpenNowClick: (selected: boolean) => void;
+    handleLocationTypeClick?: (value: string, selected: boolean) => void;
   }) => {
     mocks.onOpenNow = handleOpenNowClick;
+    mocks.onLocationType = handleLocationTypeClick;
     return null;
   },
 }));
@@ -149,6 +154,8 @@ describe("Locator map search", () => {
     vi.clearAllMocks();
     mocks.streamDocument.__ = undefined;
     mocks.onDrag = undefined;
+    mocks.onLocationType = undefined;
+    mocks.state.filters.static = [];
     window.history.replaceState({}, "", "/?q=40,-74,10000&ref=test");
   });
   afterEach((): void => {
@@ -383,4 +390,139 @@ describe("Locator map search", () => {
       expect(mocks.cameraPolicy?.current).toBe(false);
     }
   );
+
+  describe("Location Type filter", () => {
+    const locationTypeProps = (
+      locationTypeFilter?: boolean
+    ): WithPuckProps<LocatorProps> =>
+      ({
+        autoSearchOnMapMove: false,
+        filters: {
+          openNowButton: false,
+          showDistanceOptions: false,
+          locationTypeFilter,
+        },
+        resultCard: [],
+        locationStyles: [],
+        puck: {
+          metadata: {},
+          isEditing: false,
+          dragRef: null,
+          renderDropZone: () => null,
+        },
+      }) as WithPuckProps<LocatorProps>;
+
+    it("when a location type is clicked then the filter option is set and the search restarts from the first page", (): void => {
+      render(React.createElement(LocatorWrapper, locationTypeProps(true)));
+      const searchCount = mocks.actions.executeVerticalQuery.mock.calls.length;
+      act((): void => {
+        mocks.onLocationType?.("Cinema", true);
+      });
+      expect(mocks.actions.setFilterOption).toHaveBeenLastCalledWith({
+        filter: {
+          kind: "fieldValue",
+          fieldId: "c_locationType",
+          matcher: "$eq",
+          value: "Cinema",
+        },
+        selected: true,
+        displayName: "Cinema",
+      });
+      expect(mocks.actions.setOffset).toHaveBeenLastCalledWith(0);
+      expect(mocks.actions.executeVerticalQuery).toHaveBeenCalledTimes(
+        searchCount + 1
+      );
+    });
+
+    it("when a location type is already selected then clicking it again does not search", (): void => {
+      mocks.state.filters.static = [
+        {
+          filter: {
+            kind: "fieldValue",
+            fieldId: "c_locationType",
+            matcher: "$eq",
+            value: "Cinema",
+          },
+          selected: true,
+        },
+      ] as unknown as typeof mocks.state.filters.static;
+      render(React.createElement(LocatorWrapper, locationTypeProps(true)));
+      const searchCount = mocks.actions.executeVerticalQuery.mock.calls.length;
+      act((): void => {
+        mocks.onLocationType?.("Cinema", true);
+      });
+      expect(mocks.actions.setFilterOption).not.toHaveBeenCalled();
+      expect(mocks.actions.executeVerticalQuery).toHaveBeenCalledTimes(
+        searchCount
+      );
+    });
+
+    it("when a map area search runs then the selected location types are kept", (): void => {
+      mocks.state.filters.static = [
+        {
+          filter: {
+            kind: "fieldValue",
+            fieldId: "c_locationType",
+            matcher: "$eq",
+            value: "Scoop Shop",
+          },
+          selected: true,
+        },
+        {
+          filter: {
+            kind: "fieldValue",
+            fieldId: "c_locationType",
+            matcher: "$eq",
+            value: "Cinema",
+          },
+          selected: true,
+        },
+      ] as unknown as typeof mocks.state.filters.static;
+      render(React.createElement(LocatorWrapper, locationTypeProps(true)));
+      moveMap(42, 2000);
+      act((): void => {
+        vi.advanceTimersByTime(500);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Search This Area" }));
+      const filters = mocks.actions.setStaticFilters.mock.calls.at(-1)?.[0];
+      expect(filters).toHaveLength(5);
+      expect(filters.slice(2)).toEqual([
+        expect.objectContaining({
+          filter: expect.objectContaining({ value: "Scoop Shop" }),
+          selected: true,
+          displayName: "Scoop Shop",
+        }),
+        expect.objectContaining({
+          filter: expect.objectContaining({ value: "Catering Hub" }),
+          selected: false,
+        }),
+        expect.objectContaining({
+          filter: expect.objectContaining({ value: "Cinema" }),
+          selected: true,
+        }),
+      ]);
+    });
+
+    it.each([undefined, false])(
+      "when the setting is %s then no location type filters are sent",
+      (locationTypeFilter): void => {
+        render(
+          React.createElement(
+            LocatorWrapper,
+            locationTypeProps(locationTypeFilter)
+          )
+        );
+        moveMap(42, 2000);
+        act((): void => {
+          vi.advanceTimersByTime(500);
+        });
+        fireEvent.click(
+          screen.getByRole("button", { name: "Search This Area" })
+        );
+        expect(
+          mocks.actions.setStaticFilters.mock.calls.at(-1)?.[0]
+        ).toHaveLength(2);
+      }
+    );
+  });
 });

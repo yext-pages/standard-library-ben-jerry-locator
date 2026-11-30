@@ -105,6 +105,21 @@ describe("locator and directory generation", () => {
     ).toBe(true);
   });
 
+  it("accepts built-in and custom dynamic filter fields in locator generation", () => {
+    const defaults = copy(Locator.defaultProps!);
+    for (const value of ["services", "c_locationType"]) {
+      expect(
+        locatorSchema.safeParse({
+          ...defaults,
+          filters: {
+            ...defaults.filters,
+            facetFields: { selections: [{ value }] },
+          },
+        }).success
+      ).toBe(true);
+    }
+  });
+
   it.each([
     { entityTypes: ["ce_warehouse"] },
     { entityTypes: ["ce_warehouse", "location"] },

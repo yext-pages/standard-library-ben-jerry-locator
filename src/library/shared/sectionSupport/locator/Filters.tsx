@@ -18,6 +18,7 @@ import {
   type MultiSelectorOption,
   msg,
   LocatorEntityType,
+  type FieldTypeData,
   resolveComponentData,
   type TranslatableString,
 } from "@yext/visual-editor/section-library-support";
@@ -32,10 +33,37 @@ export const LOCATION_FIELD = "builtin.location";
 export const COUNTRY_CODE_FIELD = "address.countryCode";
 export const HOURS_FIELD = "builtin.hours";
 export const KEYWORDS_FIELD = "keywords";
+export const LOCATION_TYPE_FIELD = "c_locationType";
+
+/**
+ * Options of the `c_locationType` single-option field. `value` is what Search filters on,
+ * which for this field is the option's display name (not its API textValue, e.g. SCOOP_SHOP);
+ * `labelKey` is the page translation key used to show it to visitors.
+ */
+export const LOCATION_TYPE_OPTIONS = [
+  {
+    value: "Scoop Shop",
+    labelKey: "locationTypeScoopShop",
+    defaultLabel: "Scoop Shop",
+  },
+  {
+    value: "Catering Hub",
+    labelKey: "locationTypeCateringHub",
+    defaultLabel: "Catering Hub",
+  },
+  {
+    value: "Cinema",
+    labelKey: "locationTypeCinema",
+    defaultLabel: "Cinema",
+  },
+] as const;
 
 interface FilterModalProps {
   showOpenNowOption: boolean; // whether to show the Open Now filter option
   isOpenNowSelected: boolean; // whether the Open Now filter is currently selected by the user
+  showLocationTypeOption?: boolean; // whether to show the Location Type filter group
+  selectedLocationTypes?: string[]; // currently selected `c_locationType` option values
+  handleLocationTypeClick?: (value: string, selected: boolean) => void;
   showDistanceOptions: boolean; // whether to show the Distance filter option
   selectedDistanceOption: number | null;
   distanceUnit: DistanceUnit;
@@ -49,6 +77,9 @@ interface FilterModalProps {
 export const FilterModal = ({
   showOpenNowOption,
   isOpenNowSelected,
+  showLocationTypeOption = false,
+  selectedLocationTypes = [],
+  handleLocationTypeClick,
   showDistanceOptions,
   selectedDistanceOption,
   distanceUnit,
@@ -132,6 +163,12 @@ export const FilterModal = ({
               onChange={handleOpenNowClick}
             />
           )}
+          {showLocationTypeOption && handleLocationTypeClick && (
+            <LocationTypeFilter
+              selectedValues={selectedLocationTypes}
+              onChange={handleLocationTypeClick}
+            />
+          )}
           {showDistanceOptions && (
             <DistanceFilter
               onChange={handleDistanceClick}
@@ -212,6 +249,59 @@ const OpenNowFilter = ({ isSelected, onChange }: OpenNowFilterProps) => {
   );
 };
 
+interface LocationTypeFilterProps {
+  selectedValues: string[];
+  onChange: (value: string, selected: boolean) => void;
+}
+
+const LocationTypeFilter = ({
+  selectedValues,
+  onChange,
+}: LocationTypeFilterProps) => {
+  const { t } = useTranslation();
+  const { isExpanded, getToggleProps, getCollapseProps } = useCollapse({
+    defaultExpanded: true,
+  });
+  const iconClassName = isExpanded
+    ? "w-3 text-gray-400"
+    : "w-3 text-gray-400 transform rotate-180";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <button
+        className="w-full flex justify-between items-center font-bold font-body-fontFamily text-body-fontSize"
+        {...getToggleProps()}
+      >
+        {t("locationType", "Location Type")}
+        <FaChevronUp className={iconClassName} />
+      </button>
+      <div className="flex flex-col gap-4" {...getCollapseProps()}>
+        {LOCATION_TYPE_OPTIONS.map((option) => {
+          const checkboxId = `locationTypeCheckBox-${option.value}`;
+          const isSelected = selectedValues.includes(option.value);
+          return (
+            <div key={option.value} className="inline-flex items-center gap-4">
+              <input
+                type="checkbox"
+                id={checkboxId}
+                checked={isSelected}
+                className={
+                  "w-4 h-4 form-checkbox cursor-pointer border border-gray-300" +
+                  " rounded-sm text-primary focus:ring-primary [accent-color:var(--locator-filter-accent-color)]"
+                }
+                onChange={() => onChange(option.value, !isSelected)}
+              />
+              <label htmlFor={checkboxId}>
+                <Body>{t(option.labelKey, option.defaultLabel)}</Body>
+              </label>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 interface DistanceFilterProps {
   onChange: (distance: number, unit: DistanceUnit) => void;
   selectedDistanceOption: number | null;
@@ -273,19 +363,57 @@ const DistanceFilter = ({
   );
 };
 
+/** Field types of custom fields that Search can return facets for. */
+const CUSTOM_FACET_FIELD_TYPES = [
+  "type.option",
+  "type.string",
+  "type.boolean",
+  "type.integer",
+  "type.decimal",
+  "type.float",
+];
+
+/**
+ * Returns the custom fields (`c_...`) in the locator display fields that can be used as facets.
+ * Nested fields (for example `c_cta.label`) and struct-like types are not facetable.
+ * The label is the field's display name and the value is its field path.
+ */
+export function getCustomFacetFieldOptions(
+  locatorDisplayFields?: Record<string, FieldTypeData>
+): MultiSelectorOption<string>[] {
+  return Object.entries(locatorDisplayFields ?? {})
+    .filter(
+      ([fieldId, field]) =>
+        fieldId.startsWith("c_") &&
+        !fieldId.includes(".") &&
+        CUSTOM_FACET_FIELD_TYPES.includes(field.field_type_id)
+    )
+    .map(([fieldId, field]) => ({
+      label: field.field_name || fieldId,
+      value: fieldId,
+    }));
+}
+
+/**
+ * Returns the fields that can be selected as dynamic filters: the built-in options for the
+ * entity types plus, when provided, the custom fields from the locator display fields.
+ */
 export function getFacetFieldOptions(
-  entityTypes: LocatorEntityType[]
+  entityTypes: LocatorEntityType[],
+  locatorDisplayFields?: Record<string, FieldTypeData>
 ): MultiSelectorOption<string>[] {
   const facetFields: MultiSelectorOption<string>[] = [];
   const addedValues: Set<string> = new Set<string>();
+  const addOption = (option: MultiSelectorOption<string>) => {
+    if (option?.value && !addedValues.has(option.value)) {
+      facetFields.push(option);
+      addedValues.add(option.value);
+    }
+  };
   entityTypes.forEach((entityType) =>
-    getFacetFieldOptionsForEntityType(entityType).forEach((option) => {
-      if (option?.value && !addedValues.has(option.value)) {
-        facetFields.push(option);
-        addedValues.add(option.value);
-      }
-    })
+    getFacetFieldOptionsForEntityType(entityType).forEach(addOption)
   );
+  getCustomFacetFieldOptions(locatorDisplayFields).forEach(addOption);
   return facetFields.sort((a, b) => a.label.localeCompare(b.label));
 }
 
@@ -690,4 +818,61 @@ export function deselectOpenNowFilters(
 
     return filter;
   });
+}
+
+/**
+ * Returns true if the given filter is an "equals" filter on the c_locationType field.
+ */
+const isLocationTypeFilter = (filter: SelectableStaticFilter) =>
+  filter.filter.kind === "fieldValue" &&
+  filter.filter.fieldId === LOCATION_TYPE_FIELD &&
+  filter.filter.matcher === Matcher.Equals;
+
+/**
+ * Builds one "equals" static filter per c_locationType option. Selected filters on the same
+ * field are combined with OR by Search, so a location matches if its type is any selected one.
+ * Unselected filters are kept (selected: false) so they can be toggled without being re-added.
+ */
+export function buildLocationTypeFilters(
+  selectedValues: string[],
+  getDisplayName: (option: (typeof LOCATION_TYPE_OPTIONS)[number]) => string
+): SelectableStaticFilter[] {
+  return LOCATION_TYPE_OPTIONS.map((option) => ({
+    filter: {
+      kind: "fieldValue",
+      fieldId: LOCATION_TYPE_FIELD,
+      matcher: Matcher.Equals,
+      value: option.value,
+    },
+    selected: selectedValues.includes(option.value),
+    displayName: getDisplayName(option),
+  }));
+}
+
+/**
+ * Returns the c_locationType option values that are currently selected in the given filters.
+ */
+export function getSelectedLocationTypes(
+  filters: SelectableStaticFilter[] | undefined
+): string[] {
+  return (filters ?? [])
+    .filter(
+      (filter) =>
+        isLocationTypeFilter(filter) &&
+        filter.selected &&
+        typeof (filter.filter as FieldValueStaticFilter).value === "string"
+    )
+    .map((filter) => (filter.filter as FieldValueStaticFilter).value as string);
+}
+
+/**
+ * Helper function to iterate through a list of static filters and set the selected field to
+ * false on any Location Type filters.
+ */
+export function deselectLocationTypeFilters(
+  filters: SelectableStaticFilter[]
+): SelectableStaticFilter[] {
+  return filters.map((filter) =>
+    isLocationTypeFilter(filter) ? { ...filter, selected: false } : filter
+  );
 }

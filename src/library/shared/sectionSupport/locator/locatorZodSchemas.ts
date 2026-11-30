@@ -19,11 +19,15 @@ export const locatorFacetFieldsSchema = z
     selections: z.array(
       z.object({
         value: z
-          .enum(
-            getFacetFieldOptions([...LOCATOR_ENTITY_TYPES])
-              .map(({ value }) => value)
-              .filter((value): value is string => typeof value === "string")
-          )
+          .union([
+            z.enum(
+              getFacetFieldOptions([...LOCATOR_ENTITY_TYPES])
+                .map(({ value }) => value)
+                .filter((value): value is string => typeof value === "string")
+            ),
+            // Custom fields (for example c_locationType) available from the display fields
+            z.string().regex(/^c_[A-Za-z0-9_]+$/),
+          ])
           .optional(),
       })
     ),
