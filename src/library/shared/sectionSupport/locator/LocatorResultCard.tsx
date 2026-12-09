@@ -67,6 +67,12 @@ import {
 } from "react-icons/fa";
 import { z } from "zod";
 
+// Black by default so contact links meet accessibility contrast requirements.
+const DEFAULT_LINK_COLOR = {
+  selectedColor: "black",
+  contrastingColor: "white",
+} as ThemeColor;
+
 export type CustomCTALayout = "row" | "right" | "grid";
 
 export interface LocatorResultCardProps {
@@ -136,8 +142,14 @@ export interface LocatorResultCardProps {
   /** Whether to show icons for certain fields */
   icons: boolean;
 
-  /** The accent color used for icon backgrounds and contact/action links. */
+  /** The accent color used for icon backgrounds. */
   accentColor?: ThemeColor;
+
+  /**
+   * The color of the Get Directions, phone and email links.
+   * @defaultValue black
+   */
+  linkColor?: ThemeColor;
 
   /** The color of result card body text. */
   textColor?: ThemeColor;
@@ -613,6 +625,11 @@ export const LocatorResultCardFields: YextObjectField<LocatorResultCardProps> =
         label: msg("fields.accentColor", "Accent Color"),
         options: "SITE_COLOR",
       },
+      linkColor: {
+        type: "basicSelector",
+        label: msg("fields.linkColor", "Link Color"),
+        options: "SITE_COLOR",
+      },
       textColor: {
         type: "basicSelector",
         label: msg("fields.textColor", "Text Color"),
@@ -1015,8 +1032,8 @@ export const LocatorResultCard = React.memo(
     const location = result.rawData;
     const resolvedAccentBackgroundColor =
       props.accentColor ?? backgroundColors.background2.value;
-    const resolvedAccentLinkColor =
-      props.accentColor ?? backgroundColors.background6.value;
+    const resolvedAccentLinkColor: ThemeColor =
+      props.linkColor ?? DEFAULT_LINK_COLOR;
     const distance =
       distanceDisplay === "distanceFromUser"
         ? result.distance
