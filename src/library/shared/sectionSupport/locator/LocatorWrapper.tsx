@@ -88,7 +88,7 @@ import {
   LoadingMapPlaceholder,
   LocationStyleConfig,
   makiIconMap,
-  normalizePinVariantValue,
+  splitPinVariantValues,
   type PinStyle,
 } from "./Map.tsx";
 import {
@@ -673,17 +673,18 @@ const LocatorInternal = ({
       if (!entityType) return;
       const variants: Record<string, PinStyle> = {};
       (locationStyle.variants ?? []).forEach((variant) => {
-        const key = normalizePinVariantValue(variant.value);
-        if (key) {
-          variants[key] = {
-            ...buildPinStyle(
-              variant.pinIcon,
-              variant.pinIcon?.pinColor ?? variant.pinColor
-            ),
-            imageAsPin: true,
-            sizeMultiplier: variant.pinIcon?.sizeMultiplier,
-          };
-        }
+        const variantStyle: PinStyle = {
+          ...buildPinStyle(
+            variant.pinIcon,
+            variant.pinIcon?.pinColor ?? variant.pinColor
+          ),
+          imageAsPin: true,
+          sizeMultiplier: variant.pinIcon?.sizeMultiplier,
+        };
+        // One variant can match several values, e.g. the same type in different locales.
+        splitPinVariantValues(variant.value).forEach((key) => {
+          variants[key] = variantStyle;
+        });
       });
       config[entityType] = {
         ...buildPinStyle(locationStyle.pinIcon, locationStyle.pinColor),

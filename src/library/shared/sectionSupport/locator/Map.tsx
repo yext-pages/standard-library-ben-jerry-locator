@@ -61,14 +61,33 @@ export type LocationStyleConfig = Record<
   }
 >;
 
+/**
+ * Normalizes a pin variant value for matching: trimmed, lower case and without accents, so
+ * "Heladerías" and "heladerias" match.
+ */
 export const normalizePinVariantValue = (
   value: unknown
 ): string | undefined => {
   const first = Array.isArray(value) ? value[0] : value;
   if (first === undefined || first === null) return undefined;
-  const normalized = String(first).trim().toLowerCase();
+  const normalized = String(first)
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
   return normalized || undefined;
 };
+
+/**
+ * A variant's Field Value can list several values separated by commas, pipes or new lines
+ * (for example "Scoop Shop, Heladerías"), because Search returns the field value in the page
+ * locale. Returns the normalized values.
+ */
+export const splitPinVariantValues = (value: unknown): string[] =>
+  String(value ?? "")
+    .split(/[,|\n]/)
+    .map((part) => normalizePinVariantValue(part))
+    .filter((part): part is string => !!part);
 
 /**
  * Returns the pin style for a result. Uses the variant matching the entity's
