@@ -262,7 +262,11 @@ export interface LocatorProps {
     variantField?: string;
     /** Pin styles per value of `variantField`. */
     variants?: Array<{
-      /** The field value this variant applies to (case-insensitive). */
+      /**
+       * The field value(s) this variant applies to (case and accent insensitive). Search returns
+       * the value in the page locale, so list one value per locale separated by commas,
+       * e.g. "Scoop Shop, Heladerías".
+       */
       value: string;
       pinIcon?: LocatorPinIcon;
       pinColor?: ThemeColor;
@@ -424,7 +428,10 @@ const locatorFields: YextFields<LocatorProps> = {
         arrayFields: {
           value: {
             type: "text",
-            label: msg("fields.pinVariantValue", "Field Value"),
+            label: msg(
+              "fields.pinVariantValue",
+              "Field Value(s) (comma separated, one per locale)"
+            ),
           },
           pinIcon: {
             generation: { schema: locatorPinIconSchema },
