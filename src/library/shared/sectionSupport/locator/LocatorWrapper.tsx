@@ -1,3 +1,4 @@
+import { isLocaleInList } from "./hiddenLocales.ts";
 import { WithPuckProps } from "@puckeditor/core";
 import {
   FilterSearchResponse,
@@ -174,11 +175,12 @@ const LocatorInternal = ({
   mapStyle,
   locationStyles,
   filters: {
-    openNowButton,
-    showDistanceOptions,
-    locationTypeFilter,
+    openNowButton: configuredOpenNowButton,
+    showDistanceOptions: configuredShowDistanceOptions,
+    locationTypeFilter: configuredLocationTypeFilter,
     accentColor,
-    facetFields,
+    facetFields: configuredFacetFields,
+    hideFiltersLocales,
     keywordsDisplayName,
   },
   mapStartingLocation,
@@ -190,6 +192,17 @@ const LocatorInternal = ({
   defaultDistanceUnit,
   pageHeading,
 }: LocatorProps) => {
+  // On the configured locales the whole filter functionality is turned off.
+  const streamDocument = useDocument();
+  const filtersHidden = isLocaleInList(
+    streamDocument.locale,
+    hideFiltersLocales
+  );
+  const openNowButton = !filtersHidden && configuredOpenNowButton;
+  const showDistanceOptions = !filtersHidden && configuredShowDistanceOptions;
+  const locationTypeFilter = !filtersHidden && configuredLocationTypeFilter;
+  const facetFields = filtersHidden ? undefined : configuredFacetFields;
+
   // Adds unified [enable|disable]YextAnalytics to the window for both Pages and Search
   // analytics. Typically used during consent banner implementation.
   const searchAnalytics = useSearchAnalytics();
@@ -230,7 +243,6 @@ const LocatorInternal = ({
       : undefined;
   const defaultRadiusMeters =
     configuredRadiusMeters ?? toMeters(DEFAULT_RADIUS, distanceUnit);
-  const streamDocument = useDocument();
   const entityTypeSourceMap = getLocatorEntityTypeSourceMap(streamDocument);
   const entityTypes =
     Object.keys(entityTypeSourceMap).filter(isLocatorEntityType);

@@ -39,11 +39,13 @@ import {
   getTextColorStyle,
   themeManagerCn,
   imageZodSchema,
+  useDocument,
 } from "@yext/visual-editor/section-library-support";
 import { Body, BodyProps } from "../atoms/body.tsx";
 import { CTA, CTAVariant } from "../atoms/cta.tsx";
 import { Heading } from "../atoms/heading.tsx";
 import { MILE, type DistanceUnit } from "./distanceUnits.ts";
+import { isLocaleInList } from "./hiddenLocales.ts";
 import { Image } from "../atoms/image.tsx";
 import { PhoneAtom } from "../atoms/phone.tsx";
 import { HoursStatusAtom } from "../atoms/hoursStatus.tsx";
@@ -220,11 +222,16 @@ export interface LocatorResultCardProps {
   /** Settings for the services block */
   services: {
     /**The field from the data to use for the services
-     * @defaultValue "services"
+     * @defaultValue "c_locationServices"
      */
     field?: string;
     /** Whether the services block is visible in live mode */
     liveVisibility: boolean;
+    /**
+     * Locales (comma separated, e.g. "fr, es") on which the services block is hidden,
+     * even when it is visible on the live page.
+     */
+    hiddenLocales?: string;
   };
 
   /** Settings for the primary CTA */
@@ -354,7 +361,7 @@ export const DEFAULT_LOCATOR_RESULT_CARD_PROPS: LocatorResultCardProps = {
     liveVisibility: false,
   },
   services: {
-    field: "services",
+    field: "c_locationServices",
     liveVisibility: false,
   },
   primaryCTA: {
@@ -763,7 +770,15 @@ export const LocatorResultCardFields: YextObjectField<LocatorResultCardProps> =
         label: msg("fields.services", "Services"),
         type: "object",
         objectFields: {
-          field: DisplayFieldSelector("type.string"),
+          field: DisplayFieldSelector(["type.string", "type.option"]),
+          hiddenLocales: {
+            generation: { required: false },
+            type: "text",
+            label: msg(
+              "fields.hiddenLocales",
+              "Hide on Locales (comma separated)"
+            ),
+          },
           liveVisibility: {
             label: msg("fields.visibleOnLivePage", "Visible on Live Page"),
             type: "radio",
@@ -1845,11 +1860,17 @@ const ServicesSection = (props: {
   location: Location;
 }) => {
   const { services, location } = props;
+  const streamDocument = useDocument();
   const { t } = useTranslation();
 
   const servicesList = parseArrayFromLocation(location, services.field);
+  const hiddenOnLocale = isLocaleInList(
+    streamDocument.locale,
+    services.hiddenLocales
+  );
   const showServicesSection =
     services.liveVisibility &&
+    !hiddenOnLocale &&
     servicesList &&
     servicesList.length > 0 &&
     servicesList.every((service) => typeof service === "string");

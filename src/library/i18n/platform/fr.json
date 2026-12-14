@@ -539,7 +539,7 @@
   "reviewsEmptyStateNoReviews": "{{entityType}} n'a aucun avis de première partie",
   "reviewsEmptyStateSectionHidden": "Section masquée pour ce {{entityType}}",
   "saturday": "Samedi",
-  "searchHere": "Recherche ici ...",
+  "searchHere": "Rechercher ici ...",
   "searchThisArea": "Recherchez cette zone",
   "secondaryHeaderHiddenOnLivePage": "En-tête secondaire (caché sur la page en direct)",
   "secondaryHeaderLinks": "Liens d'en-tête secondaires",
