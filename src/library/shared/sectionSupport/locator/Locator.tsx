@@ -299,6 +299,11 @@ export interface LocatorProps {
     facetFields?: MultiSelectorValue<string>;
     /** The optional display name for the Keywords facet. */
     keywordsDisplayName?: TranslatableString;
+    /**
+     * Locales (comma separated, e.g. "fr, es") on which all filters are hidden: Open Now,
+     * distance, location type and dynamic filters.
+     */
+    hideFiltersLocales?: string;
   };
 
   /**
@@ -518,6 +523,14 @@ const locatorFields: YextFields<LocatorProps> = {
         } as any),
         generation: { schema: locatorFacetFieldsSchema },
       }, // TODO(SUMO-8378): remove 'as any' when puck fixes objectFields typing
+      hideFiltersLocales: {
+        generation: { required: false },
+        type: "text",
+        label: msg(
+          "fields.hideFiltersLocales",
+          "Hide Filters on Locales (comma separated)"
+        ),
+      },
       keywordsDisplayName: {
         type: "translatableString",
         label: msg("fields.keywordsDisplayName", "Keywords Display Name"),

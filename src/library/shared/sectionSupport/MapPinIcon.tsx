@@ -1,5 +1,4 @@
 import * as React from "react";
-import { useTranslation } from "react-i18next";
 import { ThemeColor, getThemeColorCssValue } from "@yext/visual-editor";
 
 const resolveCssVarColor = (
@@ -52,7 +51,6 @@ export const MapPinIcon = ({
   /** Scales an `imageAsPin` image around the pin tip. 1 is the default pin size. */
   imageSizeMultiplier?: number;
 }) => {
-  const { t } = useTranslation();
   const pinHeight = 41;
   const pinWidth = 27;
   const pinScale = 1.5;
@@ -84,15 +82,30 @@ export const MapPinIcon = ({
     [backgroundToken]
   );
 
-  const ariaLabel =
-    typeof resultIndex === "number"
-      ? t("showPinDetails", {
-          number: resultIndex,
-          defaultValue: "Show pin {{number}} details",
-        })
-      : t("showPinDetailsDefault", {
-          defaultValue: "Show pin details",
-        });
+  // Pins showing an icon or image can't show the number in the center, so show it in a badge that is always white with black text, whatever the pin color.
+  const numberBadge = !!resultIndex && (
+    <g aria-hidden="true">
+      <circle
+        cx="23"
+        cy="4"
+        r="7.5"
+        fill="#FFFFFF"
+        stroke="#000000"
+        strokeWidth="1"
+      />
+      <text
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontWeight="bold"
+        fontSize={resultIndex > 99 ? 7 : 9}
+        x="23"
+        y="4.5"
+        fill="#000000"
+      >
+        {resultIndex}
+      </text>
+    </g>
+  );
 
   if (imageAsPin && icon) {
     // The image is anchored at the pin tip and scaled around it, so the layout box (and
@@ -102,12 +115,10 @@ export const MapPinIcon = ({
     const tipX = 13.5;
     const tipY = 35;
     return (
-      <button
-        type="button"
-        aria-label={ariaLabel}
-        className="components block cursor-pointer appearance-none border-0 bg-transparent p-0"
-      >
+      <div className="components block cursor-pointer">
         <svg
+          ref={svgRef}
+          style={svgStyle}
           display="block"
           overflow="visible"
           height={selected ? pinScale * pinHeight : pinHeight}
@@ -128,17 +139,14 @@ export const MapPinIcon = ({
               preserveAspectRatio="xMidYMax meet"
             />
           </g>
+          {numberBadge}
         </svg>
-      </button>
+      </div>
     );
   }
 
   return (
-    <button
-      type="button"
-      aria-label={ariaLabel}
-      className="components block cursor-pointer appearance-none border-0 bg-transparent p-0"
-    >
+    <div className="components block cursor-pointer">
       <svg
         ref={svgRef}
         style={svgStyle}
@@ -198,7 +206,8 @@ export const MapPinIcon = ({
             </text>
           )
         )}
+        {icon && numberBadge}
       </svg>
-    </button>
+    </div>
   );
 };
